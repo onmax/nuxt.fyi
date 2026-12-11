@@ -33,11 +33,9 @@ interface HitsParams {
 async function queryHits ({ page, version, category, sortKey, order, q }: HitsParams): Promise<HitsResponse> {
   const sortCol = SORTS[sortKey]!
   // Rank 1 = most popular, so the natural order is ascending; unranked rows go last.
-  const isRank = sortKey === 'rank'
-  const rankOrder = isRank ? (order === 'DESC' ? 'DESC' : 'ASC') : order
-  const orderClause = isRank
-    ? `${sortCol} IS NULL, ${sortCol} ${rankOrder}, s.scanned_at DESC`
-    : `${sortCol} ${order}`
+  const orderClause = sortKey === 'rank'
+    ? `${sortCol} IS NULL, ${sortCol} ${order}, s.scanned_at DESC, s.domain ASC`
+    : `${sortCol} ${order}, s.domain ASC`
 
   let where = `s.is_nuxt = 1 AND (s.screenshot_key IS NOT NULL OR s.og_image_key IS NOT NULL)`
   const params: unknown[] = []
