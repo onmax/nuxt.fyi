@@ -131,7 +131,7 @@ export default defineEventHandler((event): HitsResponse | Promise<HitsResponse> 
   }
   const page = parsePage(eventQuery.page)
   const version = typeof eventQuery.version === 'string' ? eventQuery.version : null
-  const sortKey = typeof eventQuery.sort === 'string' && SORTS[eventQuery.sort] ? eventQuery.sort : 'scanned_at'
+  const sortKey = typeof eventQuery.sort === 'string' && Object.hasOwn(SORTS, eventQuery.sort) ? eventQuery.sort : 'scanned_at'
   const orderRaw = typeof eventQuery.order === 'string' ? eventQuery.order.toLowerCase() : 'desc'
   const order = orderRaw === 'asc' ? 'ASC' : 'DESC'
   const q = sanitizeSearchTerm(eventQuery.q)
