@@ -1,4 +1,4 @@
-import { config } from './config.ts'
+import { config, scanFreshnessMs } from './config.ts'
 import { canonicalDomain, normaliseUrl, shouldSkipDomain } from './domains.ts'
 import { idempotencyKey, type Messages, type Publisher } from './pipeline/index.ts'
 import type { ScanRow } from './store.ts'
@@ -59,7 +59,8 @@ export async function decideSubmit(input: unknown, deps: SubmitDeps): Promise<Su
 
   const existing = await deps.getScan(domain)
   const now = deps.now?.() ?? Date.now()
-  if (existing && now - existing.scanned_at < config.rescanAfterMs) {
+  const freshness = scanFreshnessMs(existing?.outcome, config.rescanAfterMs)
+  if (existing && now - existing.scanned_at < freshness) {
     return {
       status: 200,
       body: {
@@ -73,6 +74,7 @@ export async function decideSubmit(input: unknown, deps: SubmitDeps): Promise<Su
   }
 
   const detect: Messages['detect'] = { domain, reason: 'submit' }
-  await deps.publish.send('detect', detect, { idempotencyKey: idempotencyKey('detect', detect, now) })
+  const retryOf = existing?.outcome === 'error' ? existing.scanned_at : undefined
+  await deps.publish.send('detect', detect, { idempotencyKey: idempotencyKey('detect', detect, now, retryOf) })
   return { status: 200, body: { ok: true, domain, status: 'queued' } }
 }
