@@ -347,3 +347,12 @@ test('a safe Discord post keeps preferring the og:image over a usable screenshot
   const form = fetched.discord[0]!
   assert.deepEqual(discordPayload(form).embeds[0]!.image, { url: OG_URL })
 })
+
+test('Discord truncates embed titles over 256 UTF-16 units without splitting surrogate pairs', async () => {
+  await notifyDiscord(outcome({ title: `${'A'.repeat(254)}\u{1F600}BC` }))
+
+  const payload = JSON.parse(String(fetched.discord[0]!.get('payload_json'))) as { embeds: Array<{ title: string }> }
+  const title = payload.embeds[0]!.title
+  assert.ok(title.length <= 256)
+  assert.equal(title, `${'A'.repeat(254)}\u2026`)
+})

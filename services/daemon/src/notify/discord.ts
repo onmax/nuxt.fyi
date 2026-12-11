@@ -4,6 +4,15 @@ import { choosePostImage, postImageUrl } from './image.ts'
 import type { ScanOutcome } from '../scan/index.ts'
 
 const IMAGE_FETCH_TIMEOUT_MS = 10_000
+const EMBED_TITLE_MAX = 256
+
+function truncate(s: string, max: number): string {
+  if (s.length <= max) return s
+  let end = max - 1
+  const code = s.charCodeAt(end - 1)
+  if (code >= 0xd800 && code <= 0xdbff) end--
+  return `${s.slice(0, end).trimEnd()}\u2026`
+}
 
 /**
  * Fetches the image a post will carry so it can be attached directly to the Discord
@@ -55,7 +64,7 @@ export async function notifyDiscord(outcome: ScanOutcome): Promise<boolean> {
   }
 
   const embed: DiscordEmbed = {
-    title: title || domain,
+    title: truncate(title || domain, EMBED_TITLE_MAX),
     url: finalUrl || `https://${domain}`,
     description: `Nuxt${versionLabel} detected on \`${domain}\`${isNsfw ? ' — image hidden as spoiler (NSFW)' : ''}`,
     color: 0x00dc82,
