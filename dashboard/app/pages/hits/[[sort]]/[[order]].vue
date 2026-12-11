@@ -2,6 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { HitsResponse } from '#shared/api'
 import { categoryLabel, isSiteCategory, SITE_CATEGORIES } from '#shared/utils/categories'
+import { parsePage } from '#shared/utils/page'
 import { sanitizeSearchTerm } from '#shared/utils/search-term'
 
 const SORTS = ['scanned_at', 'rank', 'seen_count', 'confidence'] as const
@@ -23,7 +24,7 @@ const SORT_OPTIONS: ReadonlyArray<{ key: Sort, label: string, defaultOrder: Orde
 ]
 
 const route = useRoute('hits-list')
-const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const page = computed(() => parsePage(route.query.page))
 const version = computed(() => typeof route.query.version === 'string' ? route.query.version : null)
 const category = computed(() => isSiteCategory(route.query.category) ? route.query.category : null)
 const sort = computed<Sort>(() => (route.params.sort || 'scanned_at') as Sort)

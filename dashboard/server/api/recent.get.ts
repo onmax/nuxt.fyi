@@ -16,7 +16,7 @@ const FILTERS = new Set(['all', 'nuxt', 'not-nuxt', 'error', 'pending'])
 
 export default defineCachedHandler(async (event): Promise<RecentResponse> => {
   const eventQuery = getQuery(event)
-  const limit = Math.min(200, Math.max(1, Number(eventQuery.limit) || 100))
+  const limit = Math.min(200, Math.max(1, Math.trunc(Number(eventQuery.limit)) || 100))
 
   const sortKey = typeof eventQuery.sort === 'string' && SORTS[eventQuery.sort] ? eventQuery.sort : 'last_seen'
   const orderRaw = typeof eventQuery.order === 'string' ? eventQuery.order.toLowerCase() : 'desc'

@@ -2,12 +2,11 @@ import { defineCachedFunction } from 'nitro/cache'
 import { defineEventHandler, getQuery } from 'nuxt/server'
 import type { HitsResponse, Signal } from '#shared/api'
 import { isSiteCategory, type SiteCategory } from '#shared/utils/categories'
+import { PAGE_SIZE, parsePage } from '#shared/utils/page'
 import { sanitizeSearchTerm } from '#shared/utils/search-term'
 import { one, query, type ScanRow } from '../utils/db'
 import { fixtureHits } from '../utils/fixtures'
 import { imageSourcesFor } from '../utils/image-url'
-
-const PAGE_SIZE = 30
 
 // Allowlist of safe sort columns. ORDER BY resolves an output alias only as a bare
 // column reference, not inside an expression, so the rank sort names its COALESCE again.
@@ -130,7 +129,7 @@ export default defineEventHandler((event): HitsResponse | Promise<HitsResponse> 
     const hits = fixtureHits.hits.filter(hit => hit.siteCategory === category)
     return { ...fixtureHits, total: hits.length, pageCount: Math.min(1, hits.length), hits }
   }
-  const page = Math.max(1, Number(eventQuery.page) || 1)
+  const page = parsePage(eventQuery.page)
   const version = typeof eventQuery.version === 'string' ? eventQuery.version : null
   const sortKey = typeof eventQuery.sort === 'string' && SORTS[eventQuery.sort] ? eventQuery.sort : 'scanned_at'
   const orderRaw = typeof eventQuery.order === 'string' ? eventQuery.order.toLowerCase() : 'desc'
