@@ -123,6 +123,38 @@ export interface ScreenshotResult {
   pageText: string
 }
 
+export async function runWithPageBudget<T>(
+  budgetMs: number,
+  run: (registerPage: (page: { close(): Promise<void> }) => void) => Promise<T>,
+): Promise<T> {
+  let activePage: { close(): Promise<void> } | null = null
+  let timedOut = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const registerPage = (page: { close(): Promise<void> }) => {
+    activePage = page
+    if (timedOut) {
+      throw new Error(`screenshot budget of ${budgetMs}ms exceeded`)
+    }
+  }
+
+  try {
+    return await Promise.race([
+      run(registerPage),
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true
+          void activePage?.close().catch(() => {})
+          reject(new Error(`screenshot budget of ${budgetMs}ms exceeded`))
+        }, budgetMs)
+        timer.unref()
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 function isTimeoutError(err: unknown): boolean {
   return err instanceof Error && err.name === 'TimeoutError'
 }
@@ -145,21 +177,17 @@ export async function navigateToPage(page: Pick<Page, 'goto' | 'url'>, url: stri
  * browser page open regardless of which inner step hangs (goto, banner sweep, capture).
  */
 export async function screenshot(url: string, domain: string, budgetMs: number): Promise<ScreenshotResult> {
-  return await Promise.race([
-    captureScreenshot(url, domain),
-    new Promise<ScreenshotResult>((_, reject) => {
-      setTimeout(
-        () => reject(new Error(`screenshot budget of ${budgetMs}ms exceeded`)),
-        budgetMs,
-      ).unref()
-    }),
-  ])
+  return runWithPageBudget(budgetMs, registerPage => captureScreenshot(url, domain, registerPage))
 }
 
 const VIEWPORT_WIDTH = 1280
 const VIEWPORT_HEIGHT = 800
 
-async function captureScreenshot(url: string, domain: string): Promise<ScreenshotResult> {
+async function captureScreenshot(
+  url: string,
+  domain: string,
+  registerPage: (page: { close(): Promise<void> }) => void,
+): Promise<ScreenshotResult> {
   const context = await getContext()
 
   let parsedDomain = domain
@@ -171,16 +199,17 @@ async function captureScreenshot(url: string, domain: string): Promise<Screensho
   ]).catch(() => { /* invalid domain */ })
 
   const page = await context.newPage()
-  await page.addInitScript(() => {
-    try {
-      localStorage.setItem('cookieconsent_status', 'allow')
-      localStorage.setItem('cookie-consent', 'accepted')
-      localStorage.setItem('OptanonAlertBoxClosed', new Date().toISOString())
-    } catch { /* noop */ }
-  })
-
-  page.setDefaultTimeout(10_000)
   try {
+    registerPage(page)
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('cookieconsent_status', 'allow')
+        localStorage.setItem('cookie-consent', 'accepted')
+        localStorage.setItem('OptanonAlertBoxClosed', new Date().toISOString())
+      } catch { /* noop */ }
+    })
+
+    page.setDefaultTimeout(10_000)
     await navigateToPage(page, url)
 
     await page.waitForTimeout(800)

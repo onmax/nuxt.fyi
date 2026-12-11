@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { errors, type Page } from 'playwright'
-import { navigateToPage } from './headless.ts'
+import { navigateToPage, runWithPageBudget } from './headless.ts'
 
 test('navigateToPage tolerates a networkidle timeout once navigated off about:blank', async () => {
   let calls = 0
@@ -44,3 +44,45 @@ test('navigateToPage propagates hard navigation failures and rejects chrome-erro
   await assert.rejects(navigateToPage(chromeErr, 'https://bad.invalid/'), /chrome-error:\/\//)
 })
 
+test('runWithPageBudget closes the active page when the budget expires', async () => {
+  let closed = false
+  let releaseHang: (() => void) | undefined
+
+  await assert.rejects(
+    runWithPageBudget(20, async (registerPage) => {
+      registerPage({
+        close: async () => {
+          closed = true
+          releaseHang?.()
+        },
+      })
+      await new Promise<void>((resolve) => { releaseHang = resolve })
+      return 'late'
+    }),
+    /screenshot budget of 20ms exceeded/,
+  )
+
+  assert.equal(closed, true)
+})
+
+test('runWithPageBudget rejects a page registered after the budget has already expired', async () => {
+  let closed = false
+
+  await assert.rejects(
+    runWithPageBudget(10, async (registerPage) => {
+      await new Promise(resolve => setTimeout(resolve, 30))
+      const page = { close: async () => { closed = true } }
+      try {
+        registerPage(page)
+        return 'late'
+      }
+      finally {
+        await page.close()
+      }
+    }),
+    /screenshot budget of 10ms exceeded/,
+  )
+
+  await new Promise(resolve => setTimeout(resolve, 40))
+  assert.equal(closed, true)
+})
