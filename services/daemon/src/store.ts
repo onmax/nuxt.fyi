@@ -262,6 +262,7 @@ export async function recordCapture(input: {
   nsfwClassifiedAt: number | null
   error: string | null
   vision?: VisionResult | null
+  replaceVision?: boolean
 }): Promise<void> {
   await getDb().query(`
     UPDATE scans SET
@@ -272,10 +273,10 @@ export async function recordCapture(input: {
       nsfw_score = $5,
       nsfw_categories = $6,
       nsfw_classified_at = $7,
-      alt_text = COALESCE($8, alt_text),
-      capture_quality = COALESCE($9, capture_quality),
-      site_category = COALESCE($10, site_category),
-      vision_model = COALESCE($11, vision_model),
+      alt_text = CASE WHEN $14 THEN $8 ELSE COALESCE($8, alt_text) END,
+      capture_quality = CASE WHEN $14 THEN $9 ELSE COALESCE($9, capture_quality) END,
+      site_category = CASE WHEN $14 THEN $10 ELSE COALESCE($10, site_category) END,
+      vision_model = CASE WHEN $14 THEN $11 ELSE COALESCE($11, vision_model) END,
       error = COALESCE($12, error)
     WHERE domain = $13
   `, [
@@ -292,6 +293,7 @@ export async function recordCapture(input: {
     input.vision?.model ?? null,
     input.error,
     input.domain,
+    input.replaceVision ?? false,
   ])
 }
 

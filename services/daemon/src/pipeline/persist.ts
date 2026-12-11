@@ -5,7 +5,8 @@ import type { ScanOutcome } from '../scan/index.ts'
 /**
  * Persists a full `scanDomain` outcome (used by backfill scripts). Merges detection
  * against the stored row without allowing downgrades, keeps prior metadata on failed,
- * blocked, or held-downgrade scans, and writes capture columns in the same transaction.
+ * blocked, or held-downgrade scans, and only updates capture columns when fresh capture
+ * data arrived from a clean scan without mixing a new classification onto an older image.
  */
 export async function persistOutcome(outcome: ScanOutcome): Promise<void> {
   await withTransaction(async () => {
@@ -35,23 +36,32 @@ export async function persistOutcome(outcome: ScanOutcome): Promise<void> {
     if (preserveMetadata) return
 
     const latest = await getScan(outcome.domain)
-    const hasCapture = outcome.screenshotKey !== null
+    const hasNewScreenshot = outcome.screenshotKey !== null
+    const applyScreenshotMeta = hasNewScreenshot || !latest?.screenshot_key
+    const hasCapture = hasNewScreenshot
       || outcome.ogImageKey !== null
-      || outcome.nsfwLabel !== null
-      || outcome.vision !== null
+      || (applyScreenshotMeta && (outcome.nsfwLabel !== null || outcome.vision !== null))
     if (!hasCapture) return
+
+    const hasNewNsfw = applyScreenshotMeta && outcome.nsfwLabel !== null
+    const nsfw = hasNewNsfw
+      ? { label: outcome.nsfwLabel, score: outcome.nsfwScore, categories: outcome.nsfwCategories, classifiedAt: outcome.nsfwClassifiedAt }
+      : hasNewScreenshot
+        ? { label: null, score: null, categories: null, classifiedAt: null }
+        : { label: latest?.nsfw_label ?? null, score: latest?.nsfw_score ?? null, categories: latest?.nsfw_categories ?? null, classifiedAt: latest?.nsfw_classified_at ?? null }
 
     await recordCapture({
       domain: outcome.domain,
       ogImage: outcome.ogImage,
       screenshotKey: outcome.screenshotKey ?? latest?.screenshot_key ?? null,
       ogImageKey: outcome.ogImageKey ?? latest?.og_image_key ?? null,
-      nsfwLabel: outcome.nsfwLabel ?? latest?.nsfw_label ?? null,
-      nsfwScore: outcome.nsfwScore ?? latest?.nsfw_score ?? null,
-      nsfwCategories: outcome.nsfwCategories ?? latest?.nsfw_categories ?? null,
-      nsfwClassifiedAt: outcome.nsfwClassifiedAt ?? latest?.nsfw_classified_at ?? null,
+      nsfwLabel: nsfw.label,
+      nsfwScore: nsfw.score,
+      nsfwCategories: nsfw.categories,
+      nsfwClassifiedAt: nsfw.classifiedAt,
       error: outcome.error,
-      vision: outcome.vision,
+      vision: applyScreenshotMeta ? outcome.vision : null,
+      replaceVision: hasNewScreenshot,
     })
   })
 }
