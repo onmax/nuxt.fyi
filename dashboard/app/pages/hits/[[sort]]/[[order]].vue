@@ -4,6 +4,7 @@ import type { HitsResponse } from '#shared/api'
 import { categoryLabel, isSiteCategory, SITE_CATEGORIES } from '#shared/utils/categories'
 import { parsePage } from '#shared/utils/page'
 import { sanitizeSearchTerm } from '#shared/utils/search-term'
+import { fmtNumber } from '~/composables/format'
 
 const SORTS = ['scanned_at', 'rank', 'seen_count', 'confidence'] as const
 const ORDERS = ['asc', 'desc'] as const
@@ -276,7 +277,7 @@ onUnmounted(() => { if (inputDebounceTimer) clearTimeout(inputDebounceTimer) })
               <span class="tag">{{ hit.version ? `v${hit.version}` : 'version ?' }}</span>
               <span v-if="hit.siteCategory" class="tag"><span class="sr-only">category </span>{{ categoryLabel(hit.siteCategory) }}</span>
               <span v-if="hit.rank" class="rank" :title="`Tranco rank ${hit.rank}`">
-                <span class="sr-only">Tranco rank </span>#{{ hit.rank.toLocaleString() }}
+                <span class="sr-only">Tranco rank </span>#{{ fmtNumber(hit.rank) }}
               </span>
               <span class="muted"><span class="sr-only">confidence </span>conf {{ hit.confidence }}</span>
               <span class="muted"><span class="sr-only">scanned </span><NuxtTime :datetime="hit.scannedAt" relative /></span>

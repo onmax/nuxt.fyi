@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { fmtNumber } from '~/composables/format'
+
 interface VersionRow {
   version: string
   count: number
@@ -240,7 +242,7 @@ const layout = computed(() => {
             :height="b.h"
             rx="1"
           >
-            <title>{{ b.label }}: {{ b.count.toLocaleString() }}</title>
+            <title>{{ b.label }}: {{ fmtNumber(b.count) }}</title>
           </rect>
         </g>
       </g>
@@ -292,7 +294,7 @@ const layout = computed(() => {
         <tbody>
           <tr v-for="b in buckets" :key="b.label">
             <td>{{ b.isUnknown ? 'unknown' : `v${b.label}` }}</td>
-            <td>{{ b.count.toLocaleString() }}</td>
+            <td>{{ fmtNumber(b.count) }}</td>
           </tr>
         </tbody>
       </table>
