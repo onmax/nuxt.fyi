@@ -1,6 +1,7 @@
 import { AtpAgent } from '@atproto/api'
 import { config } from '../config.ts'
 import { log } from '../log.ts'
+import { readResponseBytes } from '../read-bytes.ts'
 import { imagekitUrl, type PostImageInput, type PostImageSource } from './image.ts'
 
 let agent: AtpAgent | null = null
@@ -87,9 +88,9 @@ export async function uploadCardThumb(
         continue
       }
       const type = res.headers.get('content-type') || 'image/jpeg'
-      const buf = new Uint8Array(await res.arrayBuffer())
-      if (buf.byteLength > MAX_IMAGE_BYTES) {
-        log.warn(`[bluesky] ${label} for ${context} is ${buf.byteLength} bytes (>${MAX_IMAGE_BYTES}); trying next source`)
+      const buf = await readResponseBytes(res, MAX_IMAGE_BYTES)
+      if (!buf) {
+        log.warn(`[bluesky] ${label} for ${context} exceeds ${MAX_IMAGE_BYTES} bytes; trying next source`)
         continue
       }
       const uploaded = await agent.uploadBlob(buf, { encoding: type.split(';')[0]!.trim() })
