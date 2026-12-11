@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium, type BrowserContext } from 'playwright'
+import { chromium, type BrowserContext, type Page } from 'playwright'
 import { consola } from 'consola'
 import { extractPageText } from './page-text.ts'
 
@@ -123,6 +123,21 @@ export interface ScreenshotResult {
   pageText: string
 }
 
+function isTimeoutError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'TimeoutError'
+}
+
+export async function navigateToPage(page: Pick<Page, 'goto' | 'url'>, url: string): Promise<void> {
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 12_000 }).catch((err) => {
+    // Many news sites fire perpetual analytics beacons and never reach networkidle;
+    // tolerate a timeout when the page already navigated, but propagate hard errors.
+    if (!isTimeoutError(err) || page.url() === 'about:blank') throw err
+  })
+  if (page.url().startsWith('chrome-error://')) {
+    throw new Error(`navigation failed: ${page.url()}`)
+  }
+}
+
 /**
  * Captures a JPEG screenshot of `url` and returns the bytes in memory along with the
  * viewport dimensions. The scanner streams the bytes straight to ImageKit; nothing is
@@ -166,14 +181,7 @@ async function captureScreenshot(url: string, domain: string): Promise<Screensho
 
   page.setDefaultTimeout(10_000)
   try {
-    try {
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 12_000 })
-    }
-    catch {
-      // Many news sites fire perpetual analytics beacons and never reach networkidle;
-      // settle for DOM-ready, and if even that times out screenshot whatever's painted.
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 8_000 }).catch(() => { /* noop */ })
-    }
+    await navigateToPage(page, url)
 
     await page.waitForTimeout(800)
     const pageText = await extractPageText(page)
@@ -199,7 +207,7 @@ async function captureScreenshot(url: string, domain: string): Promise<Screensho
  * extension ignores. The text-length cap prevents hiding real content that happens to be
  * position:fixed.
  */
-async function hideViewportOverlays(page: import('playwright').Page): Promise<number> {
+async function hideViewportOverlays(page: Page): Promise<number> {
   return page.evaluate(() => {
     const vw = window.innerWidth
     const vh = window.innerHeight
