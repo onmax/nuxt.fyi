@@ -36,11 +36,14 @@ else {
 }
 
 let contextPromise: Promise<BrowserContext> | null = null
-let profileDir: string | null = null
-let contextAlive = false
 
-async function launchContext(): Promise<BrowserContext> {
-  profileDir = mkdtempSync(join(tmpdir(), 'nuxt-fyi-chromium-'))
+function launchContext(): Promise<BrowserContext> {
+  const dir = mkdtempSync(join(tmpdir(), 'nuxt-fyi-chromium-'))
+  let pending: Promise<BrowserContext>
+  const cleanup = () => {
+    if (contextPromise === pending) contextPromise = null
+    try { rmSync(dir, { recursive: true, force: true }) } catch { /* noop */ }
+  }
   const args: string[] = []
   if (EXTENSION_AVAILABLE) {
     args.push(
@@ -50,47 +53,34 @@ async function launchContext(): Promise<BrowserContext> {
   }
   // launchPersistentContext is required because Chromium only loads unpacked extensions
   // when given a user-data-dir. The profile is torn down on close.
-  const ctx = await chromium.launchPersistentContext(profileDir, {
+  pending = chromium.launchPersistentContext(dir, {
     headless: true,
     channel: 'chromium',
     args,
     viewport: { width: 1280, height: 800 },
     userAgent: 'Mozilla/5.0 (compatible; NuxtFyi/0.1; +https://nuxt.fyi)',
+  }).then((ctx) => {
+    ctx.on('close', () => {
+      cleanup()
+      log.warn('browser context closed unexpectedly; next scan will rebuild')
+    })
+    return ctx
+  }, (err) => {
+    cleanup()
+    throw err
   })
-  contextAlive = true
-  ctx.on('close', () => {
-    contextAlive = false
-    log.warn('browser context closed unexpectedly; next scan will rebuild')
-  })
-  return ctx
+  return pending
 }
 
-async function getContext(): Promise<BrowserContext> {
-  if (contextPromise) {
-    try {
-      const ctx = await contextPromise
-      if (contextAlive) return ctx
-    }
-    catch (err) {
-      log.warn(`cached context rejected: ${(err as Error).message}; rebuilding`)
-    }
-    // Cached promise resolved to a dead context, or rejected outright. Tear down whatever
-    // state remains and re-launch on this call.
-    await closeBrowser()
-  }
-  contextPromise = launchContext()
-  return contextPromise
+function getContext(): Promise<BrowserContext> {
+  return contextPromise ??= launchContext()
 }
 
 export async function closeBrowser(): Promise<void> {
-  contextAlive = false
-  if (!contextPromise) return
-  try { (await contextPromise).close() } catch { /* noop */ }
+  const current = contextPromise
   contextPromise = null
-  if (profileDir) {
-    try { rmSync(profileDir, { recursive: true, force: true }) } catch { /* noop */ }
-    profileDir = null
-  }
+  if (!current) return
+  try { await (await current).close() } catch { /* noop */ }
 }
 
 const GTM_CONSENT_COOKIE = {
