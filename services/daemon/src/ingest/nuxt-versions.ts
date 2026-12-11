@@ -3,6 +3,7 @@ import { getMeta, setMeta } from '../db/meta.ts'
 import type { Db } from '../db/client.ts'
 
 const REGISTRY_URL = 'https://registry.npmjs.org/nuxt'
+const FETCH_TIMEOUT_MS = 30_000
 const INGESTED_AT_KEY = 'nuxt_versions_ingested_at'
 /** Re-fetch only when this stale; the daemon calls in every 24h and restarts are cheap. */
 const SKIP_IF_FRESHER_MS = 20 * 60 * 60 * 1000
@@ -21,20 +22,20 @@ export async function ingestNuxtVersions(db: Db, opts: { force?: boolean } = {})
 
   const res = await fetch(REGISTRY_URL, {
     headers: { accept: 'application/vnd.npm.install-v1+json' },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   if (!res.ok) throw new Error(`nuxt registry returned ${res.status}`)
   const data = await res.json() as { versions?: Record<string, unknown> }
   const versions = Object.keys(data.versions ?? {})
+  if (versions.length === 0) throw new Error('nuxt registry returned no versions')
 
   const now = Date.now()
   await db.transaction(async (tx) => {
     await tx.exec('DELETE FROM nuxt_versions')
-    if (versions.length > 0) {
-      await tx.query(
-        'INSERT INTO nuxt_versions (version, updated_at) SELECT * FROM unnest($1::text[], $2::bigint[])',
-        [versions, versions.map(() => now)],
-      )
-    }
+    await tx.query(
+      'INSERT INTO nuxt_versions (version, updated_at) SELECT * FROM unnest($1::text[], $2::bigint[])',
+      [versions, versions.map(() => now)],
+    )
   })
   await setMeta(db, INGESTED_AT_KEY, String(now))
   log.info(`[nuxt-versions] inserted ${versions.length} published versions`)
