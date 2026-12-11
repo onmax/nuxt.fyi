@@ -41,7 +41,7 @@ export function detectFromHtml(html: string, headers: Headers): DetectionResult 
     const content = attrs.get('content')
     if (content && /nuxt/i.test(content)) {
       signals.push({ name: 'meta[generator]', weight: 5, detail: content })
-      const vMatch = content.match(/nuxt[^\d]*(\d+(?:\.\d+){0,2})/i)
+      const vMatch = content.match(/nuxt[^\d]*(\d{1,4}(?:\.\d{1,4}){0,2})/i)
       if (vMatch && plausibleMajor(vMatch[1]!)) nuxtVersion = vMatch[1]!
       break
     }
