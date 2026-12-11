@@ -263,6 +263,8 @@ onUnmounted(() => { if (inputDebounceTimer) clearTimeout(inputDebounceTimer) })
             <HitImage
               :image="hit.image"
               :alt="`Homepage screenshot of ${hit.domain}`"
+              :width="640"
+              :height="400"
               :loading="index < 2 ? 'eager' : 'lazy'"
               :fetchpriority="index === 0 ? 'high' : 'auto'"
             />
