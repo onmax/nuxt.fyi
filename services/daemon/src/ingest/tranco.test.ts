@@ -146,3 +146,17 @@ test('a forced ingest ignores the freshness window', async () => {
     await db.close()
   }
 })
+
+test('an empty or unusable CSV leaves existing tranco ranks intact', async () => {
+  const db = await createTestDb()
+  try {
+    await seedScans(db, ['keep.example'])
+    await ingestCsv(db, '1,keep.example')
+    await assert.rejects(ingestCsv(db, 'garbage\nnotanumber,bad.example'), /no valid rows/)
+    const rows = await db.query<{ domain: string, rank: number }>('SELECT domain, rank FROM tranco_rank')
+    assert.deepEqual(rows, [{ domain: 'keep.example', rank: 1 }])
+  }
+  finally {
+    await db.close()
+  }
+})
