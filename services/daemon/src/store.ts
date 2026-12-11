@@ -379,68 +379,6 @@ export async function recordSiteCategory(domain: string, category: SiteCategory)
   await getDb().query('UPDATE scans SET site_category = $1 WHERE domain = $2', [category, domain])
 }
 
-export async function recordScan(
-  row: Omit<ScanRow, 'scanned_at'> & { scanned_at?: number },
-): Promise<void> {
-  await getDb().query(`
-    INSERT INTO scans (domain, scanned_at, is_nuxt, nuxt_version, confidence, signals, final_url, title, og_image, redirected_to, error, screenshot_key, og_image_key, nsfw_label, nsfw_score, nsfw_categories, nsfw_classified_at, outcome, block_signal, http_status, hosting_platform, hosting_cdn, alt_text, capture_quality, site_category, vision_model)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
-    ON CONFLICT (domain) DO UPDATE SET
-      scanned_at = excluded.scanned_at,
-      is_nuxt = excluded.is_nuxt,
-      nuxt_version = excluded.nuxt_version,
-      confidence = excluded.confidence,
-      signals = excluded.signals,
-      final_url = excluded.final_url,
-      title = excluded.title,
-      og_image = excluded.og_image,
-      redirected_to = excluded.redirected_to,
-      error = excluded.error,
-      screenshot_key = excluded.screenshot_key,
-      og_image_key = excluded.og_image_key,
-      nsfw_label = excluded.nsfw_label,
-      nsfw_score = excluded.nsfw_score,
-      nsfw_categories = excluded.nsfw_categories,
-      nsfw_classified_at = excluded.nsfw_classified_at,
-      outcome = excluded.outcome,
-      block_signal = excluded.block_signal,
-      http_status = excluded.http_status,
-      hosting_platform = excluded.hosting_platform,
-      hosting_cdn = excluded.hosting_cdn,
-      alt_text = excluded.alt_text,
-      capture_quality = excluded.capture_quality,
-      site_category = excluded.site_category,
-      vision_model = excluded.vision_model
-  `, [
-    row.domain,
-    row.scanned_at ?? Date.now(),
-    row.is_nuxt,
-    row.nuxt_version,
-    row.confidence,
-    row.signals,
-    row.final_url,
-    row.title,
-    row.og_image,
-    row.redirected_to,
-    row.error,
-    row.screenshot_key,
-    row.og_image_key,
-    row.nsfw_label,
-    row.nsfw_score,
-    row.nsfw_categories,
-    row.nsfw_classified_at,
-    row.outcome,
-    row.block_signal,
-    row.http_status,
-    row.hosting_platform,
-    row.hosting_cdn,
-    row.alt_text,
-    row.capture_quality,
-    row.site_category,
-    row.vision_model,
-  ])
-}
-
 export interface VersionCheckRow {
   id: number
   checked_at: number

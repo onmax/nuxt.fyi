@@ -19,6 +19,7 @@ const { publishFirehoseDetect, publishReplyTrigger } = await import('./firehose.
 const { flushPendingReplies, tryImmediateReply } = await import('./replies.ts')
 const { sweepOutbox, OUTBOX_BATCH_SIZE, OUTBOX_MIN_AGE_MS, OUTBOX_RETENTION_MS } = await import('./outbox.ts')
 const { config } = await import('../config.ts')
+const { persistOutcome } = await import('./persist.ts')
 type OutboxRow = import('../store.ts').OutboxRow
 type Db = import('../db/client.ts').Db
 type Publisher = import('./index.ts').Publisher
@@ -1281,4 +1282,130 @@ test('handleDetect skips capture handoff when a rescan of a Nuxt hit is blocked'
   assert.equal(row?.og_image, 'https://walled-hit.example/og.png')
   assert.equal(row?.screenshot_key, '/shots/walled-hit.jpg')
   assert.equal(row?.og_image_key, '/og/walled-hit.png')
+})
+
+test('persistOutcome preserves a confirmed Nuxt hit and its images on transient fetch error', async () => {
+  await store.recordDetection({
+    domain: 'backfill-keep.example',
+    isNuxt: true,
+    nuxtVersion: '3.15.0',
+    confidence: 10,
+    signals: '[{"name":"div#__nuxt","weight":5}]',
+    finalUrl: 'https://backfill-keep.example/',
+    title: 'Backfill Keep',
+    ogImage: 'https://backfill-keep.example/og.png',
+    redirectedTo: null,
+    error: null,
+    outcome: 'ok',
+    blockSignal: null,
+    httpStatus: 200,
+    hostingPlatform: 'vercel',
+    hostingCdn: null,
+  })
+  await store.recordCapture({
+    domain: 'backfill-keep.example',
+    ogImage: 'https://backfill-keep.example/og.png',
+    screenshotKey: '/shots/backfill-keep.jpg',
+    ogImageKey: null,
+    nsfwLabel: 'safe',
+    nsfwScore: 0.01,
+    nsfwCategories: '{}',
+    nsfwClassifiedAt: 1000,
+    error: null,
+    vision: { model: 'gemini', safety: 'safe', capture: 'ok', category: 'saas', altText: 'Landing' },
+  })
+
+  await persistOutcome({
+    domain: 'backfill-keep.example',
+    detection: { isNuxt: false, confidence: 0, nuxtVersion: null, signals: [] },
+    finalUrl: null,
+    title: null,
+    description: null,
+    ogImage: null,
+    screenshotKey: null,
+    ogImageKey: null,
+    nsfwLabel: null,
+    nsfwScore: null,
+    nsfwCategories: null,
+    nsfwClassifiedAt: null,
+    captureQuality: null,
+    vision: null,
+    redirectedTo: null,
+    error: 'timeout',
+    outcome: 'error',
+    blockSignal: null,
+    httpStatus: null,
+    hostingPlatform: null,
+    hostingCdn: null,
+  })
+
+  const row = await store.getScan('backfill-keep.example')
+  assert.equal(row?.is_nuxt, 1)
+  assert.equal(row?.nuxt_version, '3.15.0')
+  assert.equal(row?.title, 'Backfill Keep')
+  assert.equal(row?.screenshot_key, '/shots/backfill-keep.jpg')
+  assert.equal(row?.nsfw_label, 'safe')
+})
+
+test('persistOutcome preserves metadata and images on held downgrade', async () => {
+  await store.recordDetection({
+    domain: 'backfill-hold.example',
+    isNuxt: true,
+    nuxtVersion: '3.15.0',
+    confidence: 10,
+    signals: '[{"name":"div#__nuxt","weight":5}]',
+    finalUrl: 'https://backfill-hold.example/',
+    title: 'Original Nuxt Title',
+    ogImage: 'https://backfill-hold.example/og.png',
+    redirectedTo: null,
+    error: null,
+    outcome: 'ok',
+    blockSignal: null,
+    httpStatus: 200,
+    hostingPlatform: 'vercel',
+    hostingCdn: null,
+  })
+  await store.recordCapture({
+    domain: 'backfill-hold.example',
+    ogImage: 'https://backfill-hold.example/og.png',
+    screenshotKey: '/shots/backfill-hold.jpg',
+    ogImageKey: '/og/backfill-hold.png',
+    nsfwLabel: 'safe',
+    nsfwScore: 0.01,
+    nsfwCategories: '{}',
+    nsfwClassifiedAt: 1000,
+    error: null,
+    vision: { model: 'gemini', safety: 'safe', capture: 'ok', category: 'saas', altText: 'Landing' },
+  })
+
+  await persistOutcome({
+    domain: 'backfill-hold.example',
+    detection: { isNuxt: false, confidence: 0, nuxtVersion: null, signals: [] },
+    finalUrl: 'https://backfill-hold.example/maintenance',
+    title: 'Maintenance',
+    description: null,
+    ogImage: null,
+    screenshotKey: null,
+    ogImageKey: null,
+    nsfwLabel: null,
+    nsfwScore: null,
+    nsfwCategories: null,
+    nsfwClassifiedAt: null,
+    captureQuality: null,
+    vision: null,
+    redirectedTo: null,
+    error: null,
+    outcome: 'ok',
+    blockSignal: null,
+    httpStatus: 200,
+    hostingPlatform: null,
+    hostingCdn: null,
+  })
+
+  const row = await store.getScan('backfill-hold.example')
+  assert.equal(row?.is_nuxt, 1)
+  assert.equal(row?.title, 'Original Nuxt Title')
+  assert.equal(row?.og_image, 'https://backfill-hold.example/og.png')
+  assert.equal(row?.screenshot_key, '/shots/backfill-hold.jpg')
+  assert.equal(row?.og_image_key, '/og/backfill-hold.png')
 })
