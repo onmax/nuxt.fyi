@@ -74,3 +74,8 @@ test('bare 429 falls back to http-429', () => {
 test('500 without vendor markers is not a block', () => {
   assert.equal(detectBlock(500, empty, 'Internal Server Error'), null)
 })
+
+test('cloudflare title detection handles unclosed titles and titles after inline svg', () => {
+  assert.equal(detectBlock(200, empty, '<title>Just a moment...'), 'cloudflare-challenge')
+  assert.equal(detectBlock(200, empty, '<svg><title>logo</title></svg><title>Just a moment...</title>'), 'cloudflare-challenge')
+})

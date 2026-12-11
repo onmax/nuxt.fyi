@@ -6,6 +6,8 @@
  * page usually arrives with a 403/429/503 of its own.
  */
 
+import { iterTags } from './tags.ts'
+
 export type BlockSignal
   = | 'cloudflare-challenge'
     | 'datadome'
@@ -26,6 +28,13 @@ const BLOCK_STATUSES: Record<number, BlockSignal> = {
   503: 'http-503',
 }
 
+function hasTitleMatching(html: string, re: RegExp): boolean {
+  for (const { end } of iterTags(html, 'title')) {
+    if (re.test(html.slice(end, end + 64))) return true
+  }
+  return false
+}
+
 export function detectBlock(status: number, headers: Headers, html: string): BlockSignal | null {
   // `/cdn-cgi/challenge-platform/` alone is not a block: Cloudflare injects its JS
   // Detections script into ordinary 200 responses, so matching it on a real page would
@@ -34,7 +43,7 @@ export function detectBlock(status: number, headers: Headers, html: string): Blo
   if (
     headers.get('cf-mitigated') === 'challenge'
     || html.includes('__cf_chl_')
-    || /<title[^>]*>\s*(?:just a moment|attention required!\s*\|\s*cloudflare)/i.test(html)
+    || hasTitleMatching(html, /^\s*(?:just a moment|attention required!\s*\|\s*cloudflare)/i)
     || (status !== 200 && html.includes('/cdn-cgi/challenge-platform/'))
   ) {
     return 'cloudflare-challenge'
@@ -48,7 +57,7 @@ export function detectBlock(status: number, headers: Headers, html: string): Blo
   if (
     (/akamaighost/i.test(server) && status >= 400)
     || html.includes('errors.edgesuite.net')
-    || (/<title[^>]*>\s*access denied/i.test(html) && /Reference&#32;#|Reference #\d/.test(html))
+    || (hasTitleMatching(html, /^\s*access denied/i) && /Reference&#32;#|Reference #\d/.test(html))
   ) {
     return 'akamai'
   }
