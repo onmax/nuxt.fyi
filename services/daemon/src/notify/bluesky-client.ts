@@ -78,17 +78,18 @@ export async function uploadCardThumb(
     try {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 10_000)
-      let res: Response
+      let buf: Uint8Array | null
+      let type: string
       try {
-        res = await fetch(url, { signal: controller.signal, redirect: 'follow' })
+        const res = await fetch(url, { signal: controller.signal, redirect: 'follow' })
+        if (!res.ok) {
+          log.warn(`[bluesky] ${label} fetch returned ${res.status} for ${context}`)
+          continue
+        }
+        type = res.headers.get('content-type') || 'image/jpeg'
+        buf = await readResponseBytes(res, MAX_IMAGE_BYTES)
       }
       finally { clearTimeout(timer) }
-      if (!res.ok) {
-        log.warn(`[bluesky] ${label} fetch returned ${res.status} for ${context}`)
-        continue
-      }
-      const type = res.headers.get('content-type') || 'image/jpeg'
-      const buf = await readResponseBytes(res, MAX_IMAGE_BYTES)
       if (!buf) {
         log.warn(`[bluesky] ${label} for ${context} exceeds ${MAX_IMAGE_BYTES} bytes; trying next source`)
         continue

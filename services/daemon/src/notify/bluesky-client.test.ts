@@ -60,3 +60,45 @@ test('uploadCardThumb aborts an oversized stream early and falls back to the nex
   assert.equal(uploadedBytes, 3)
 })
 
+test('uploadCardThumb aborts a stalled response body within the timeout and tries the next source', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let bodyAborted = false
+  let readyToTick!: () => void
+  const readingStarted = new Promise<void>((resolve) => { readyToTick = resolve })
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (url === 'https://stalled.test/img.jpg') {
+      const signal = init?.signal
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          signal?.addEventListener('abort', () => {
+            bodyAborted = true
+            controller.error(new DOMException('Aborted', 'AbortError'))
+          }, { once: true })
+          readyToTick()
+        },
+      })
+      return new Response(stream, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    }
+    return new Response(new Uint8Array([7, 8]), { status: 200, headers: { 'content-type': 'image/jpeg' } })
+  }) as typeof fetch
+
+  const fakeAgent = {
+    uploadBlob: async () => ({ data: { blob: { cid: 'fallback' } } }),
+  } as unknown as AtpAgent
+
+  const pending = uploadCardThumb(
+    fakeAgent,
+    [
+      { url: 'https://stalled.test/img.jpg', label: 'stalled' },
+      { url: 'https://ok.test/img.jpg', label: 'ok' },
+    ],
+    'example.com',
+  )
+  await readingStarted
+  t.mock.timers.tick(10_000)
+  const blob = await pending
+  assert.equal(bodyAborted, true)
+  assert.deepEqual(blob, { cid: 'fallback' })
+})
