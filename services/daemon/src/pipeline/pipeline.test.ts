@@ -61,7 +61,7 @@ let blueskyRecords: Array<{ text: string, embed?: { external?: { uri: string } }
 const failing = { discord: false, bluesky: false }
 let onDiscord: (() => void) | null = null
 let scannerGate: (() => Promise<void>) | null = null
-let pages: Record<string, { html: string, url?: string }> = {}
+let pages: Record<string, { html: string, url?: string, status?: number, headers?: Record<string, string> }> = {}
 
 function withUrl(response: Response, url: string): Response {
   Object.defineProperty(response, 'url', { value: url })
@@ -120,7 +120,10 @@ beforeEach(async () => {
     }
     const page = pages[url]
     if (page) {
-      return withUrl(new Response(page.html, { status: 200, headers: { 'content-type': 'text/html' } }), page.url ?? url)
+      return withUrl(new Response(page.html, {
+        status: page.status ?? 200,
+        headers: { 'content-type': 'text/html', ...page.headers },
+      }), page.url ?? url)
     }
     return new Response('not found', { status: 404 })
   }) as typeof fetch
@@ -1230,4 +1233,52 @@ test('handleReply and handleDetect emit fresh retry keys when a redirect destina
   assert.equal(sent.length, 2)
   assert.equal((sent[1]!.message as Messages['detect']).domain, 'redir-dst-err.example')
   assert.ok(sent[1]!.options!.idempotencyKey!.endsWith(`:${failedAt}`))
+})
+
+test('handleDetect skips capture handoff when a rescan of a Nuxt hit is blocked', async () => {
+  await store.recordDetection({
+    domain: 'walled-hit.example',
+    isNuxt: true,
+    nuxtVersion: '4.3.0',
+    confidence: 10,
+    signals: '[{"name":"div#__nuxt","weight":5}]',
+    finalUrl: 'https://walled-hit.example/',
+    title: 'Real Site',
+    ogImage: 'https://walled-hit.example/og.png',
+    redirectedTo: null,
+    error: null,
+    outcome: 'ok',
+    blockSignal: null,
+    httpStatus: 200,
+    hostingPlatform: 'vercel',
+    hostingCdn: null,
+  })
+  await store.recordCapture({
+    domain: 'walled-hit.example',
+    ogImage: 'https://walled-hit.example/og.png',
+    screenshotKey: '/shots/walled-hit.jpg',
+    ogImageKey: '/og/walled-hit.png',
+    nsfwLabel: 'safe',
+    nsfwScore: 0.01,
+    nsfwCategories: '{}',
+    nsfwClassifiedAt: 1000,
+    error: null,
+  })
+
+  pages['https://walled-hit.example/'] = {
+    html: '<title>Just a moment...</title>',
+    status: 403,
+    headers: { 'cf-mitigated': 'challenge' },
+  }
+  const { publisher, sent } = recordingPublisher()
+
+  await handleDetect({ domain: 'walled-hit.example', reason: 'rescan' }, { publish: publisher })
+
+  assert.deepEqual(sent, [])
+  const row = await store.getScan('walled-hit.example')
+  assert.equal(row?.is_nuxt, 1)
+  assert.equal(row?.title, 'Real Site')
+  assert.equal(row?.og_image, 'https://walled-hit.example/og.png')
+  assert.equal(row?.screenshot_key, '/shots/walled-hit.jpg')
+  assert.equal(row?.og_image_key, '/og/walled-hit.png')
 })

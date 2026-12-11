@@ -117,6 +117,7 @@ export async function handleDetect(message: Messages['detect'], deps: PipelineDe
     const merged = mergeDetection(existing, outcome, {
       allowDowngrade: previousCheck?.outcome === 'ok' && previousCheck.is_nuxt === 0,
     })
+    const preserveMetadata = outcome.outcome !== 'ok' || merged.heldDowngrade
     await recordDetection({
       domain: outcome.domain,
       isNuxt: merged.isNuxt,
@@ -133,12 +134,13 @@ export async function handleDetect(message: Messages['detect'], deps: PipelineDe
       httpStatus: outcome.httpStatus,
       hostingPlatform: outcome.hostingPlatform,
       hostingCdn: outcome.hostingCdn,
+      preserveMetadata,
     })
     const redirectRetryOf = outcome.redirectedTo && outcome.redirectedTo !== outcome.domain
       ? await errorRetryTimestamp(outcome.redirectedTo)
       : undefined
     const next = nextHandoff(message, {
-      isNuxt: merged.isNuxt,
+      isNuxt: merged.isNuxt && !preserveMetadata,
       finalUrl: outcome.finalUrl,
       ogImage: outcome.ogImage,
       redirectedTo: outcome.redirectedTo,
